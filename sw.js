@@ -1,4 +1,4 @@
-const CACHE_NAME = 'book-reader-pwa-v1';
+const CACHE_NAME = 'book-reader-pwa-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -28,9 +28,26 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // Only cache same-origin app assets & offline PDF cmaps/fonts
   if (url.origin !== self.location.origin) return;
 
+  // Network-first for core app code so GitHub Pages updates apply immediately (falls back to cache offline)
+  const isCoreCode = /\.(html|js|css|webmanifest)$/.test(url.pathname) || url.pathname.endsWith('/');
+  if (isCoreCode) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, clone));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req))
+    );
+    return;
+  }
+
+  // Cache-first for heavy immutable assets (PDF cmaps, fonts, icons)
   event.respondWith(
     caches.match(req).then((cached) => {
       if (cached) return cached;
